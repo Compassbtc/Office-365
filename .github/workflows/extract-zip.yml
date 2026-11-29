@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "office365.zip"
+      - ".github/workflows/extract-zip.yml"
 
 permissions:
   contents: write
