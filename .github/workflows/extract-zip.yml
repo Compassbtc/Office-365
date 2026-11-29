@@ -1,0 +1,61 @@
+name: Extract ZIP contents
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "office365.zip"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP safely
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+
+          archive = Path("office365.zip")
+          destination = Path("extracted/office365")
+          if not archive.is_file():
+              raise SystemExit("office365.zip was not found in the repository.")
+
+          if destination.exists():
+              shutil.rmtree(destination)
+          destination.mkdir(parents=True, exist_ok=True)
+
+          with ZipFile(archive) as zf:
+              for item in zf.infolist():
+                  name = item.filename.replace("\\\\", "/")
+                  target = (destination / name).resolve()
+                  if not target.is_relative_to(destination.resolve()):
+                      raise SystemExit(f"Unsafe ZIP path rejected: {item.filename}")
+                  if item.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                      continue
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(item) as source, target.open("wb") as output:
+                      shutil.copyfileobj(source, output)
+
+          print("ZIP extraction completed.")
+          PY
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add extracted/
+          if git diff --cached --quiet; then
+            echo "No extracted-file changes to commit."
+          else
+            git commit -m "Extract office365.zip contents"
+            git push
+          fi
